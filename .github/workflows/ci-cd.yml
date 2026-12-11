@@ -1,0 +1,97 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test on a temporary cluster
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t wisecow:ci .
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+
+      - name: Deploy and smoke test
+        run: |
+          kind load docker-image wisecow:ci --name ci
+          kubectl apply -f k8s/namespace.yaml
+          sed 's|image: .*|image: wisecow:ci|' k8s/deployment.yaml | kubectl apply -f -
+          kubectl apply -f k8s/service.yaml
+          kubectl -n wisecow rollout status deployment/wisecow --timeout=180s
+          kubectl -n wisecow port-forward service/wisecow 8080:80 &
+          sleep 5
+          python3 scripts/app_health_checker.py http://127.0.0.1:8080
+
+      - name: Show diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n wisecow get pods -o wide
+          kubectl -n wisecow describe pods
+          kubectl -n wisecow logs -l app=wisecow --tail=50
+
+  push:
+    name: Push image to GHCR
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set image name
+        id: meta
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=${repo}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "latest=${repo}:latest" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.latest }}
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: push
+    # Runs only after you register a self-hosted runner and set ENABLE_DEPLOY=true
+    if: vars.ENABLE_DEPLOY == 'true'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply manifests
+        env:
+          IMAGE: ${{ needs.push.outputs.image }}
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl -n wisecow get secret wisecow-tls >/dev/null 2>&1 || bash scripts/create-tls-secret.sh
+          sed "s|image: .*|image: ${IMAGE}|" k8s/deployment.yaml | kubectl apply -f -
+          kubectl apply -f k8s/service.yaml -f k8s/ingress.yaml
+          kubectl -n wisecow rollout status deployment/wisecow --timeout=180s
