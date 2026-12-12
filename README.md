@@ -82,10 +82,12 @@ For the self-signed Ingress, map `wisecow.local` to `127.0.0.1` in `/etc/hosts`,
 ### Pods running
 ![Pods running](Screenshot%202026-12-12%20145422.png)
 
-### HTTPS working
+### HTTPS working (TLS 1.3, HTTP 200)
 ![HTTPS working](Screenshot%202026-12-12%20145803.png)
 
-### Other
-![Screenshot](Screenshot%202026-12-12%20145701.png)
-![Screenshot](Screenshot%202026-12-12%20145737.png)
-![Screenshot](Screenshot%202026-12-12%20150134.png)
+### App running (cow)
+![Cow 1](Screenshot%202026-12-12%20145701.png)
+![Cow 2](Screenshot%202026-12-12%20145737.png)
+
+### CI/CD pipeline (build, test and push passing)
+![Pipeline](Screenshot%202026-12-12%20150134.png)
