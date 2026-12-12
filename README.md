@@ -77,3 +77,15 @@ python3 scripts/app_health_checker.py https://example.com --count 5 --interval 2
 
 For the self-signed Ingress, map `wisecow.local` to `127.0.0.1` in `/etc/hosts`, keep the port-forward running, and use
 `python3 scripts/app_health_checker.py https://wisecow.local:8443 --insecure`.
+## Screenshots
+
+### Pods running
+![Pods running](Screenshot%202026-12-12%20145422.png)
+
+### HTTPS working
+![HTTPS working](Screenshot%202026-12-12%20145803.png)
+
+### Other
+![Screenshot](Screenshot%202026-12-12%20145701.png)
+![Screenshot](Screenshot%202026-12-12%20145737.png)
+![Screenshot](Screenshot%202026-12-12%20150134.png)
